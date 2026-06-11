@@ -78,7 +78,7 @@
           <div id="levelDisplay" class="text-2xl font-black text-indigo-400">1</div>
         </div>
         <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center">
-          <div class="text-xs text-slate-400 font-medium mb-1">WPM (타수)</div>
+          <div class="text-xs text-slate-400 font-medium mb-1">현재 타수 (타/분)</div>
           <div id="wpmDisplay" class="text-2xl font-black text-purple-400">0</div>
         </div>
         <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center flex flex-col justify-center items-center">
@@ -98,7 +98,7 @@
           </div>
           <h2 class="text-3xl font-black mb-2 tracking-tight">산성비 타이핑 게임</h2>
           <p class="text-slate-400 max-w-md text-sm mb-6 leading-relaxed">
-            위에서 한꺼번에 떨어지는 한글 단어들이 바닥에 닿기 전에 입력하여 제거하세요! 한 번에 여러 단어가 떨어지므로 우선순위를 정해 타이핑해야 합니다.
+            위에서 일정한 간격으로 내려오는 단어들을 빠르게 타이핑하여 클리어하세요!<br>레벨이 올라갈수록 초당 스폰 빈도가 조밀하게 늘어납니다.
           </p>
           <button onclick="startGame()" class="px-8 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/20 transform hover:-translate-y-0.5 active:translate-y-0 transition-all text-base">
             게임 시작하기
@@ -177,8 +177,8 @@
           <p id="finalScore" class="text-2xl font-black text-emerald-400">0점</p>
         </div>
         <div class="text-center">
-          <span class="text-xs text-slate-400">평균 타수</span>
-          <p id="finalWpm" class="text-2xl font-black text-purple-400">0 WPM</p>
+          <span class="text-xs text-slate-400">최고 순간 타수</span>
+          <p id="finalWpm" class="text-2xl font-black text-purple-400">0 타</p>
         </div>
       </div>
 
@@ -238,14 +238,17 @@
       level: 1,
       lives: 5,
       words: [],            // 현재 화면에 떠 있는 단어 객체 배열
-      lastSpawnTime: 0,     // 마지막으로 단어 무리가 생성된 시각
-      spawnInterval: 3500,  // 단어 무리 생성 주기 (단어 수가 늘어났으므로 3.5초 여유 제공)
-      wordSpeed: 0.8,       // 낙하 속도 (단어가 많으므로 초기 속도를 기존 1.2 -> 0.8로 편안하게 조정)
-      correctCount: 0,      // 맞춘 단어 수 (타수 계산 및 레벨업용)
-      totalKeystrokes: 0,   // 총 누적 키 입력 횟수
+      lastSpawnTime: 0,     // 마지막으로 단어가 생성된 시각
+      spawnInterval: 1667,  // 단어 생성 주기 (Level 1: 0.6개/초 => 약 1.66초마다 1개)
+      wordSpeed: 0.7,       // 단어 낙하 속도 (단어 밀도가 늘어나므로 기본 낙하 속도는 적절하게 조정)
+      correctCount: 0,      // 맞춘 단어 수 (레벨업 카운트용)
+      maxCpm: 0,            // 게임 중 달성한 최대 실시간 타수 기록
       startTime: null,      // 게임 시작 시간
-      scoreMultiplier: 1    // 점수 배율
+      scoreMultiplier: 1
     };
+
+    // 실시간 정밀 타수 계산을 위한 타자 이벤트 타임라인
+    let keystrokeTimeline = [];
 
     // Web Audio API 사운드 신시사이저
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -334,13 +337,15 @@
       gameState.level = 1;
       gameState.lives = 5;
       gameState.words = [];
-      gameState.lastSpawnTime = Date.now() - 2000; // 시작하자마자 단어가 즉각 내려오도록 보정
-      gameState.spawnInterval = 3500;
-      gameState.wordSpeed = 0.8;
+      gameState.lastSpawnTime = Date.now() - 1000; // 바로 첫 단어 스폰을 유도
+      gameState.wordSpeed = 0.7; // 부드럽고 타자치기 편한 기본 낙하 속도
       gameState.correctCount = 0;
-      gameState.totalKeystrokes = 0;
+      gameState.maxCpm = 0;
       gameState.startTime = Date.now();
-      gameState.scoreMultiplier = 1;
+      keystrokeTimeline = []; // 타수 타임라인 완전 리셋
+
+      // 레벨 1의 스폰 빈도 설정 (초당 0.6개)
+      calculateSpawnInterval();
 
       document.getElementById('startScreen').classList.add('hidden');
       document.getElementById('pauseScreen').classList.add('hidden');
@@ -362,7 +367,15 @@
       wordElements.forEach(el => el.remove());
 
       requestAnimationFrame(gameLoop);
-      showNotice("산성비 대량 스폰 모드 시작! 화면 전체를 넓게 보세요!", "indigo");
+      showNotice("산성비 타자 모드 시작! 리드미컬하게 시작합니다.", "indigo");
+    }
+
+    // 레벨에 맞는 1초당 단어 스폰 빈도(속도) 정적 세팅
+    function calculateSpawnInterval() {
+      // 레벨 1 = 초당 0.6개
+      // 레벨 올라갈수록 1초당 단어 개수를 +0.5개씩 정밀 증량
+      const wordsPerSecond = 0.6 + (gameState.level - 1) * 0.5;
+      gameState.spawnInterval = 1000 / wordsPerSecond; // ms 단위 간격 계산
     }
 
     function togglePause() {
@@ -394,21 +407,25 @@
 
     const typingInput = document.getElementById('typingInput');
     typingInput.addEventListener('keydown', (e) => {
+      // 보조키 입력은 타수 카운트에서 엄격히 제외
+      const ignoreKeys = ['Enter', 'Escape', 'Shift', 'Control', 'Alt', 'Meta', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'CapsLock'];
+      
       if (e.key === 'Enter') {
         const value = typingInput.value.trim();
         if (value === '') return;
 
         processWordSubmission(value);
         typingInput.value = '';
-      } else if (e.key !== 'Process' && e.key !== 'Shift') {
-        gameState.totalKeystrokes++;
+      } else if (!ignoreKeys.includes(e.key)) {
+        // 실시간 타수 측정 타임라인에 타자 키 입력 시각(ms) 추가
+        keystrokeTimeline.push(Date.now());
       }
     });
 
     function processWordSubmission(typedText) {
       let matchedIdx = -1;
       
-      // 화면에 떠있는 단어 중 일치하는 단어 찾기 (동일 단어가 있으면 더 아래쪽에 내려온 것 먼저 깨트리기)
+      // 화면에 떠있는 동일 단어 중 가장 아래로 내려온 것을 골라 제거
       for (let i = 0; i < gameState.words.length; i++) {
         if (gameState.words[i].text === typedText) {
           if (matchedIdx === -1 || gameState.words[i].y > gameState.words[matchedIdx].y) {
@@ -419,7 +436,7 @@
 
       if (matchedIdx !== -1) {
         const word = gameState.words[matchedIdx];
-        createExplosion(word.x + 40, word.y + 15, word.text); // 폭발 중심점 맞춤 보정
+        createExplosion(word.x + 40, word.y + 15, word.text);
 
         const el = document.getElementById(word.id);
         if (el) el.remove();
@@ -427,14 +444,15 @@
         gameState.words.splice(matchedIdx, 1);
         gameState.correctCount++;
         
-        const wordPoints = Math.round(word.text.length * 15 * gameState.scoreMultiplier * gameState.level);
+        // 점수 책정
+        const wordPoints = Math.round(word.text.length * 15 * gameState.level);
         gameState.score += wordPoints;
         
         document.getElementById('scoreDisplay').textContent = gameState.score;
         playBeep('correct');
 
-        // 단어를 8개 맞출 때마다 레벨 업!
-        if (gameState.correctCount % 8 === 0) {
+        // 단어를 10개 클리어할 때마다 레벨업 트리거
+        if (gameState.correctCount % 10 === 0) {
           levelUp();
         }
 
@@ -447,23 +465,44 @@
 
     function levelUp() {
       gameState.level++;
-      // 속도는 급격하게 빨라지지 않고 단계별로 아주 정교하게 미세 증가
-      gameState.wordSpeed += 0.12; 
-      gameState.spawnInterval = Math.max(1800, gameState.spawnInterval - 150); // 무리가 떨어지는 재생성 주기도 조금씩 가속화
+      
+      // 낙하 속도는 게임이 불합리해지지 않게 아주 미세하게만 조절 (+0.06씩만 상향)
+      gameState.wordSpeed += 0.06;
+      
+      // 핵심 난이도 조절: 초당 단어 공급률 0.5개씩 완벽 확대 설계 적용
+      calculateSpawnInterval();
+      
       document.getElementById('levelDisplay').textContent = gameState.level;
       
       playBeep('levelUp');
-      showNotice(`Level Up! 단계가 ${gameState.level}(으)로 상승했습니다!`, "emerald");
+      showNotice(`Level Up! 단계가 ${gameState.level}(으)로 상승했습니다! (초당 단어 +0.5개)`, "emerald");
     }
 
+    // [중요 업그레이드]: 최근 4초간 입력 템포를 기반으로 하는 리얼타임 한글 타수(CPM) 계산기
     function updateWpm() {
-      if (!gameState.startTime) return;
-      const elapsedMinutes = (Date.now() - gameState.startTime) / 60000;
-      if (elapsedMinutes <= 0) return;
+      const now = Date.now();
+      
+      // 4초(4000ms) 이전의 타이핑 이벤트 기록은 만료 제거
+      keystrokeTimeline = keystrokeTimeline.filter(time => now - time < 4000);
 
-      const estimatedWpm = Math.round((gameState.totalKeystrokes) / elapsedMinutes * 0.7);
-      const clampedWpm = Math.min(1500, Math.max(0, estimatedWpm));
-      document.getElementById('wpmDisplay').textContent = clampedWpm;
+      if (keystrokeTimeline.length === 0) {
+        document.getElementById('wpmDisplay').textContent = '0';
+        return;
+      }
+
+      // 한글은 한 글자 조합 시 보통 평균 2.5~3타가 소모되므로, 
+      // 리얼타임 분당 타수(Strokes Per Minute) 공식: (4초간 누적 스트로크 / 4) * 60초 = 누적 스트로크 * 15
+      // 한글 오차 보정을 감안하여 계수 1.15배 배율로 세팅하여 체감 성능 매칭
+      const calculatedCpm = Math.round((keystrokeTimeline.length / 4) * 60 * 1.15);
+      
+      // 최댓값 한계치 클램핑
+      const displayCpm = Math.min(1200, Math.max(0, calculatedCpm));
+      document.getElementById('wpmDisplay').textContent = displayCpm;
+
+      // 최고 타수 기록 트래킹
+      if (displayCpm > gameState.maxCpm) {
+        gameState.maxCpm = displayCpm;
+      }
     }
 
     function updateLivesUI() {
@@ -510,13 +549,13 @@
       const areaHeight = gameArea.clientHeight;
       const areaWidth = gameArea.clientWidth;
 
-      // 정기 스폰 타이머 도달 시 묶음(Batch) 형태로 복수 단어 스폰
+      // 레벨 스폰 레이트 규격 인터벌에 맞춰 단어를 일정한 간격으로 '하나씩' 드랍 스폰
       if (now - gameState.lastSpawnTime > gameState.spawnInterval) {
-        spawnWordBatch(areaWidth);
+        spawnSingleWord(areaWidth);
         gameState.lastSpawnTime = now;
       }
 
-      // 화면상의 모든 단어 하강 처리
+      // 화면 상의 모든 단어 하강
       for (let i = gameState.words.length - 1; i >= 0; i--) {
         const word = gameState.words[i];
         word.y += gameState.wordSpeed;
@@ -526,7 +565,7 @@
           el.style.top = word.y + 'px';
         }
 
-        // 바닥선 이탈 침범 감지 판정
+        // 바닥 충돌선 도달 처리
         if (word.y >= areaHeight - 40) {
           gameState.lives--;
           updateLivesUI();
@@ -542,76 +581,58 @@
         }
       }
 
+      // 타자 입력을 멈췄을 때 실시간으로 타수 차트가 하락하도록 프레임 동기화
       updateWpm();
       requestAnimationFrame(gameLoop);
     }
 
-    // 단어를 2~3개 묶음으로 겹치지 않게 생성하는 특화형 배치 함수
-    function spawnWordBatch(areaWidth) {
+    // 겹치지 않고 정렬된 단어 1개를 일정한 횡적 오차 안에서 안정되게 생산
+    function spawnSingleWord(areaWidth) {
       const gameArea = document.getElementById('gameArea');
+      const randomText = KOREAN_WORDS[Math.floor(Math.random() * KOREAN_WORDS.length)];
       
-      // 난이도별 동시 스폰 개수 동적 연산
-      let minWords = 2;
-      let maxWords = 3;
-      if (gameState.level === 1) {
-        minWords = 1;
-        maxWords = 2; // 처음엔 부하 방지를 위해 1~2개
-      } else if (gameState.level >= 5) {
-        minWords = 2;
-        maxWords = 4; // 고인물 타임 2~4개 다중 하강
+      const wordId = 'word_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      const minX = 40;
+      const maxX = areaWidth - 140; 
+      const minSpacing = 110; 
+
+      let targetX = 0;
+      let attempts = 0;
+
+      // 현재 화면 가장 위쪽(Y < 120)에 있어서 겹칠 위험성이 있는 단어의 X축 추출
+      const closeTopWordsXs = gameState.words
+        .filter(w => w.y < 120)
+        .map(w => w.x);
+
+      do {
+        targetX = Math.floor(Math.random() * (maxX - minX)) + minX;
+        attempts++;
+      } while (
+        closeTopWordsXs.some(existingX => Math.abs(existingX - targetX) < minSpacing) && 
+        attempts < 15
+      );
+
+      const wordObj = {
+        id: wordId,
+        text: randomText,
+        x: targetX,
+        y: -20
+      };
+
+      gameState.words.push(wordObj);
+
+      const el = document.createElement('div');
+      el.id = wordId;
+      el.className = 'game-word-node absolute px-3 py-1.5 rounded-lg text-sm md:text-base font-bold bg-slate-900/95 border border-slate-700/70 shadow-md text-slate-100 pointer-events-none transition-transform z-10 whitespace-nowrap';
+      el.style.left = targetX + 'px';
+      el.style.top = '-20px';
+      el.textContent = randomText;
+
+      if (randomText.length >= 5) {
+        el.classList.add('border-purple-500/80', 'text-purple-300');
       }
 
-      const spawnCount = Math.floor(Math.random() * (maxWords - minWords + 1)) + minWords;
-      const allocatedXs = []; // 이미 배치 완료된 가로축 모음
-
-      for (let i = 0; i < spawnCount; i++) {
-        const randomText = KOREAN_WORDS[Math.floor(Math.random() * KOREAN_WORDS.length)];
-        const wordId = 'word_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-        
-        // 가로 영역 겹침 방지 보정 로직
-        let targetX = 0;
-        let attempts = 0;
-        const minX = 40;
-        const maxX = areaWidth - 140; // 스크린 너비 안전 마진 확보
-        const minSpacing = 110; // 단어 가로 간최소 간격 안전 확보 거리
-
-        do {
-          targetX = Math.floor(Math.random() * (maxX - minX)) + minX;
-          attempts++;
-        } while (
-          allocatedXs.some(existingX => Math.abs(existingX - targetX) < minSpacing) && 
-          attempts < 15 // 무한 루프 수렁 방지용 안전 장치
-        );
-
-        allocatedXs.push(targetX);
-
-        // 완전 수평 정렬을 피해 0~50px 내에서 시작 y좌표에 약간의 시차(stagger) 부여
-        const staggerY = -Math.floor(Math.random() * 50);
-
-        const wordObj = {
-          id: wordId,
-          text: randomText,
-          x: targetX,
-          y: staggerY
-        };
-
-        gameState.words.push(wordObj);
-
-        // UI 돔 엘리먼트 생성
-        const el = document.createElement('div');
-        el.id = wordId;
-        el.className = 'game-word-node absolute px-3 py-1.5 rounded-lg text-sm md:text-base font-bold bg-slate-900/95 border border-slate-700/70 shadow-md text-slate-100 pointer-events-none transition-transform z-10 whitespace-nowrap';
-        el.style.left = targetX + 'px';
-        el.style.top = staggerY + 'px';
-        el.textContent = randomText;
-
-        // 보너스 긴 단어용 테두리 하이라이팅 적용
-        if (randomText.length >= 5) {
-          el.classList.add('border-purple-500/80', 'text-purple-300');
-        }
-
-        gameArea.appendChild(el);
-      }
+      gameArea.appendChild(el);
     }
 
     // --- 6. 게임 종료 및 리더보드 연동 ---
@@ -628,9 +649,8 @@
       document.getElementById('pauseBtn').disabled = true;
       document.getElementById('finalScore').textContent = gameState.score + '점';
       
-      const elapsedMinutes = (Date.now() - gameState.startTime) / 60000;
-      const finalWpm = Math.round((gameState.totalKeystrokes / 5) / (elapsedMinutes || 1) * 3);
-      document.getElementById('finalWpm').textContent = (finalWpm || 0) + ' WPM';
+      // 최종 타수 전송은 사용자가 달성했던 "최고 순간 타수"를 기록으로 저장
+      document.getElementById('finalWpm').textContent = (gameState.maxCpm || 0) + ' 타';
 
       document.getElementById('gameOverModal').classList.remove('hidden');
     }
@@ -742,7 +762,7 @@
                   </div>
                   <div class="text-right">
                     <span class="text-sm font-black text-emerald-400 block">${item.score.toLocaleString()}점</span>
-                    <span class="text-[10px] text-purple-400 font-medium">${item.wpm} WPM</span>
+                    <span class="text-[10px] text-purple-400 font-medium">${item.wpm} 타</span>
                   </div>
                 </div>
               `;
