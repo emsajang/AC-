@@ -1,800 +1,524 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>한컴타자연습 - 산성비 게임</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts - 눈누 한글 폰트 & 프리텐다드 유사체 적용 -->
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
-  <style>
-    body {
-      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-    }
-    /* 단어가 떨어지는 화면 스크롤 방지 및 게임용 스타일 */
-    .game-area {
-      position: relative;
-      overflow: hidden;
-      background: radial-gradient(circle at center, #1e1b4b 0%, #0f172a 100%);
-    }
-    /* 키보드 포커스 링 애니메이션 */
-    .pulse-glow {
-      animation: pulse 1.5s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 0px rgba(99, 102, 241, 0.7); }
-      50% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); }
-    }
-    /* 파티클 효과용 클래스 */
-    .particle {
-      position: absolute;
-      pointer-events: none;
-      border-radius: 50%;
-      animation: blowup 0.6s ease-out forwards;
-    }
-    @keyframes blowup {
-      0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-      100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
-    }
-  </style>
-</head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-between">
 
-  <!-- 상단 네비게이션 헤더 -->
-  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md px-6 py-4 flex justify-between items-center z-10">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
-        한
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  #game-root { font-family: var(--font-mono); background: #0a0a14; min-height: 600px; border-radius: var(--border-radius-lg); overflow: hidden; position: relative; }
+  #game-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  #hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: rgba(10,10,20,0.85); border-bottom: 1px solid #2a2a4a; pointer-events: none; }
+  .hud-item { text-align: center; }
+  .hud-label { font-size: 10px; color: #5a5a8a; text-transform: uppercase; letter-spacing: 1px; }
+  .hud-value { font-size: 18px; font-weight: 500; color: #c8c8ff; }
+  .hud-value.lives { color: #ff6b9d; }
+  .hud-value.score { color: #7df4c8; }
+  .hud-value.level { color: #ffcc44; }
+  #input-bar { position: absolute; bottom: 0; left: 0; right: 0; padding: 10px 16px; background: rgba(10,10,20,0.92); border-top: 1px solid #2a2a4a; pointer-events: all; display: flex; align-items: center; gap: 10px; }
+  #word-input { flex: 1; background: #14142a; border: 1px solid #3a3a6a; border-radius: 6px; color: #e8e8ff; font-family: var(--font-mono); font-size: 16px; padding: 8px 12px; outline: none; }
+  #word-input:focus { border-color: #7777ff; box-shadow: 0 0 0 2px rgba(119,119,255,0.2); }
+  #word-input.correct { border-color: #7df4c8; box-shadow: 0 0 0 2px rgba(125,244,200,0.25); }
+  #word-input.wrong { border-color: #ff6b6b; box-shadow: 0 0 0 2px rgba(255,107,107,0.25); }
+  #screen-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10,10,20,0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: all; }
+  .screen-title { font-size: 28px; font-weight: 500; color: #c8c8ff; letter-spacing: 2px; }
+  .screen-sub { font-size: 13px; color: #7a7aaa; }
+  .btn-primary { background: #4444aa; color: #e8e8ff; border: none; border-radius: 8px; padding: 10px 28px; font-size: 15px; font-family: var(--font-mono); cursor: pointer; transition: background 0.15s; }
+  .btn-primary:hover { background: #5555cc; }
+  .btn-secondary { background: transparent; color: #7a7aaa; border: 1px solid #3a3a6a; border-radius: 8px; padding: 8px 20px; font-size: 13px; font-family: var(--font-mono); cursor: pointer; transition: border-color 0.15s; }
+  .btn-secondary:hover { border-color: #7777ff; color: #c8c8ff; }
+  #ranking-panel { background: #12122a; border: 1px solid #2a2a4a; border-radius: 10px; padding: 14px; width: 300px; max-height: 240px; overflow-y: auto; }
+  .rank-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #1e1e38; font-size: 13px; }
+  .rank-row:last-child { border-bottom: none; }
+  .rank-num { width: 24px; text-align: right; color: #5a5a8a; }
+  .rank-num.top1 { color: #ffcc44; }
+  .rank-num.top2 { color: #b0c4de; }
+  .rank-num.top3 { color: #cd7f32; }
+  .rank-name { flex: 1; color: #c8c8ff; }
+  .rank-score { color: #7df4c8; min-width: 60px; text-align: right; }
+  .rank-level { color: #ffcc44; font-size: 11px; min-width: 40px; text-align: right; }
+  #name-input-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #player-name-input { background: #14142a; border: 1px solid #3a3a6a; border-radius: 6px; color: #e8e8ff; font-family: var(--font-mono); font-size: 16px; padding: 8px 14px; outline: none; text-align: center; width: 220px; }
+  #player-name-input:focus { border-color: #7777ff; }
+  #combo-display { position: absolute; top: 52px; right: 16px; font-size: 13px; color: #ffcc44; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #flash-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 0.1s; }
+  .score-popup { position: absolute; font-size: 14px; font-weight: 500; color: #7df4c8; pointer-events: none; animation: floatUp 0.9s ease-out forwards; }
+  @keyframes floatUp { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-40px); } }
+</style>
+
+<div id="game-root">
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-layer">
+    <div id="hud">
+      <div class="hud-item">
+        <div class="hud-label">목숨</div>
+        <div class="hud-value lives" id="lives-display">♥♥♥</div>
       </div>
-      <div>
-        <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">한컴타자연습: 산성비</h1>
-        <p class="text-xs text-slate-400">Google Sheets 실시간 연동 리더보드</p>
+      <div class="hud-item">
+        <div class="hud-label">점수</div>
+        <div class="hud-value score" id="score-display">0</div>
       </div>
-    </div>
-    
-    <div class="flex items-center gap-2">
-      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-        <span class="w-1.5 h-1.5 mr-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-        구글 시트 연동됨
-      </span>
-    </div>
-  </header>
-
-  <!-- 메인 게임 보드 레이아웃 -->
-  <main class="flex-grow grid grid-cols-1 lg:grid-cols-4 gap-6 p-4 max-w-7xl mx-auto w-full">
-    
-    <!-- 왼쪽: 게임 플레이 스페이스 (3칸 차지) -->
-    <div class="lg:col-span-3 flex flex-col gap-4">
-      
-      <!-- 게임 상단 스탯 대시보드 -->
-      <div class="grid grid-cols-4 gap-3 bg-slate-950/60 border border-slate-800/80 p-4 rounded-2xl">
-        <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center">
-          <div class="text-xs text-slate-400 font-medium mb-1">SCORE</div>
-          <div id="scoreDisplay" class="text-2xl font-black text-emerald-400">0</div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center">
-          <div class="text-xs text-slate-400 font-medium mb-1">LEVEL</div>
-          <div id="levelDisplay" class="text-2xl font-black text-indigo-400">1</div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center">
-          <div class="text-xs text-slate-400 font-medium mb-1">현재 타수 (타/분)</div>
-          <div id="wpmDisplay" class="text-2xl font-black text-purple-400">0</div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl text-center flex flex-col justify-center items-center">
-          <div class="text-xs text-slate-400 font-medium mb-1">LIFE</div>
-          <div id="lifeDisplay" class="text-lg font-black text-rose-500 flex gap-0.5">❤️❤️❤️❤️❤️</div>
-        </div>
+      <div class="hud-item">
+        <div class="hud-label">레벨</div>
+        <div class="hud-value level" id="level-display">1</div>
       </div>
-
-      <!-- 핵심 게임 화면 영역 -->
-      <div id="gameArea" class="game-area flex-grow min-h-[450px] rounded-2xl border border-slate-800 relative flex flex-col justify-center items-center">
-        <!-- 시작 대기 화면 -->
-        <div id="startScreen" class="absolute inset-0 bg-slate-950/90 flex flex-col justify-center items-center z-20 p-6 text-center">
-          <div class="w-16 h-16 bg-indigo-500/10 border border-indigo-500/30 rounded-2xl flex items-center justify-center text-indigo-400 mb-4 animate-bounce">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
-            </svg>
-          </div>
-          <h2 class="text-3xl font-black mb-2 tracking-tight">산성비 타이핑 게임</h2>
-          <p class="text-slate-400 max-w-md text-sm mb-6 leading-relaxed">
-            위에서 일정한 간격으로 내려오는 단어들을 빠르게 타이핑하여 클리어하세요!<br>레벨이 올라갈수록 초당 스폰 빈도가 조밀하게 늘어납니다.
-          </p>
-          <button onclick="startGame()" class="px-8 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/20 transform hover:-translate-y-0.5 active:translate-y-0 transition-all text-base">
-            게임 시작하기
-          </button>
-        </div>
-
-        <!-- 일시정지 화면 -->
-        <div id="pauseScreen" class="hidden absolute inset-0 bg-slate-950/80 flex flex-col justify-center items-center z-20">
-          <h2 class="text-3xl font-black mb-4">일시정지됨</h2>
-          <button onclick="togglePause()" class="px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition-all">
-            계속하기 (ESC)
-          </button>
-        </div>
-
-        <!-- 게임 가이드/알림 자막 -->
-        <div id="gameNotice" class="absolute top-4 left-4 bg-slate-950/60 px-3 py-1.5 rounded-lg text-xs text-slate-300 border border-slate-800/40 pointer-events-none transition-opacity duration-300 opacity-0">
-          알림 메시지
-        </div>
-      </div>
-
-      <!-- 하단 입력 도구 상자 -->
-      <div class="bg-slate-950/60 border border-slate-800/80 p-4 rounded-2xl flex gap-3 items-center">
-        <input type="text" id="typingInput" disabled placeholder="게임 시작을 누르거나 단어를 타이핑하세요!" 
-               class="flex-grow bg-slate-900 border border-slate-800 hover:border-slate-700 focus:border-indigo-500 rounded-xl px-5 py-3.5 text-lg font-medium text-white placeholder-slate-500 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed" />
-        <button id="pauseBtn" onclick="togglePause()" disabled class="p-4 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed" title="일시정지 (ESC)">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </button>
-      </div>
-
-    </div>
-
-    <!-- 오른쪽: 실시간 랭킹 시스템 (1칸 차지) -->
-    <div class="bg-slate-950/60 border border-slate-800/80 p-5 rounded-2xl flex flex-col h-[600px] lg:h-auto">
-      <div class="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
-        <div class="flex items-center gap-2">
-          <span class="text-amber-500">🏆</span>
-          <h3 class="font-bold text-slate-200">명예의 전당 (Top 10)</h3>
-        </div>
-        <button onclick="fetchLeaderboard()" class="p-1.5 hover:bg-slate-900 rounded-lg text-slate-400 hover:text-white transition-all" title="새로고침">
-          <svg id="refreshIcon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H18" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- 리더보드 리스트 부모 -->
-      <div class="flex-grow overflow-y-auto pr-1 space-y-2.5 custom-scrollbar" id="leaderboardContainer">
-        <!-- 로딩 상태 또는 결과 목록 채워짐 -->
-        <div class="text-center py-12 text-slate-500 text-xs animate-pulse">
-          실시간 순위표 동기화 중...
-        </div>
-      </div>
-
-      <div class="mt-4 pt-3 border-t border-slate-800/60 text-center">
-        <span class="text-[10px] text-slate-500">등록 완료 시 구글 시트에 자동 기록됩니다.</span>
+      <div class="hud-item">
+        <div class="hud-label">속도</div>
+        <div class="hud-value" id="speed-display" style="color:#aa88ff">1.0x</div>
       </div>
     </div>
-
-  </main>
-
-  <!-- 게임 오버 시 점수 전송 모달 -->
-  <div id="gameOverModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-    <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
-      <div class="text-center mb-6">
-        <span class="text-4xl">🎮</span>
-        <h3 class="text-2xl font-black mt-2 text-rose-500">GAME OVER</h3>
-        <p class="text-xs text-slate-400 mt-1">도전이 끝났습니다! 점수를 기록해보세요.</p>
-      </div>
-
-      <!-- 스탯 요약 -->
-      <div class="grid grid-cols-2 gap-3 mb-6 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
-        <div class="text-center">
-          <span class="text-xs text-slate-400">최종 점수</span>
-          <p id="finalScore" class="text-2xl font-black text-emerald-400">0점</p>
-        </div>
-        <div class="text-center">
-          <span class="text-xs text-slate-400">최고 순간 타수</span>
-          <p id="finalWpm" class="text-2xl font-black text-purple-400">0 타</p>
-        </div>
-      </div>
-
-      <!-- 전송 양식 -->
-      <div class="space-y-4">
-        <div>
-          <label class="block text-xs font-semibold text-slate-400 mb-1.5">도전자 이름 (최대 8자)</label>
-          <input type="text" id="playerNameInput" maxlength="8" placeholder="홍길동" 
-                 class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-3 text-sm focus:outline-none text-slate-200 transition-all" />
-        </div>
-
-        <div id="submitError" class="hidden text-rose-400 text-xs text-center">
-          전송 중 오류가 발생했습니다. 다시 시도해 주세요.
-        </div>
-
-        <div class="flex gap-3 pt-2">
-          <button onclick="closeGameOverModal()" class="w-1/3 py-3 bg-slate-800 hover:bg-slate-700 font-semibold text-sm rounded-xl transition-all">
-            다시하기
-          </button>
-          <button id="submitScoreBtn" onclick="submitScore()" class="w-2/3 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
-            <span>기록 등록하기</span>
-            <svg id="submitSpinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
+    <div id="combo-display">🔥 COMBO x<span id="combo-num">0</span></div>
+    <div id="flash-overlay"></div>
+  </div>
+  <div id="input-bar">
+    <input type="text" id="word-input" placeholder="단어를 입력하세요..." autocomplete="off" autocorrect="off" spellcheck="false" />
+    <div style="font-size:11px; color:#4a4a7a; white-space:nowrap;">Enter 입력</div>
+  </div>
+  <div id="screen-overlay">
+    <div class="screen-title">🌧 산성비 타자게임</div>
+    <div class="screen-sub">떨어지는 단어를 타이핑해서 막아라!</div>
+    <div id="name-input-wrap">
+      <div style="font-size:12px; color:#7a7aaa;">닉네임 입력</div>
+      <input type="text" id="player-name-input" placeholder="닉네임" maxlength="12" />
+    </div>
+    <div style="display:flex; gap:10px; margin-top:4px;">
+      <button class="btn-primary" id="start-btn">게임 시작</button>
+      <button class="btn-secondary" id="ranking-btn">랭킹 보기</button>
     </div>
   </div>
+</div>
 
-  <!-- 푸터 정보 -->
-  <footer class="border-t border-slate-800 bg-slate-950/40 py-3 text-center text-[11px] text-slate-500">
-    <p>© 2026 한컴타자연습 - 산성비 에디션. Google Sheets API 연동 지원.</p>
-  </footer>
+<script>
+const SHEETS_URL = 'https://script.google.com/macros/s/AKfycby_Nk9Bms95OnzO_E3DygkrUnQZl2bn4AMGDUXyGx9mOVKyhrRsoLhXMW8faEhFkz_1/exec';
 
-  <script>
-    // --- 1. 전역 게임 설정 및 상태 (Google Apps Script 웹앱 URL 고정 적용) ---
-    const API_URL = "https://script.google.com/macros/s/AKfycbxFDKxDHtZcxx7EkV71B9eax76DvyA1Y8XmNaLQuVgokmXkZAlRnb1ekpM327EP6lhh/exec";
-    
-    // 한국어 단어 데이터베이스
-    const KOREAN_WORDS = [
-      "하늘", "바람", "구름", "한글", "컴퓨터", "인터넷", "스마트폰", "대한민국", "호랑이", "세종대왕",
-      "독도", "김치", "무궁화", "가을", "겨울", "행복", "사랑", "우정", "희망", "미래",
-      "인공지능", "코딩", "프로그래밍", "스프레드시트", "애플리케이션", "데이터베이스", "서버", "네트워크", "알고리즘", "객체지향",
-      "자바스크립트", "파이썬", "웹퍼블리싱", "디자인", "포트폴리오", "창의성", "인내심", "열정", "도전", "성공",
-      "봄바람", "단풍잎", "눈사람", "밤하늘", "은하수", "우주선", "인공위성", "메모장", "계산기", "브라우저",
-      "이메일", "클라우드", "키보드", "마우스", "모니터", "프린터", "와이파이", "블루투스", "보안", "해킹",
-      "가정", "학교", "직장", "여행", "독서", "음악", "영화", "스포츠", "축구", "야구",
-      "농구", "배구", "수영", "등산", "자전거", "마라톤", "체육관", "운동장", "건강", "영양소"
-    ];
+const WORDS = ['사과','바나나','포도','수박','딸기','오렌지','키위','망고','레몬','복숭아',
+  '하늘','구름','바람','태양','별빛','달빛','폭풍','번개','무지개','안개',
+  '컴퓨터','키보드','마우스','모니터','스피커','프린터','카메라','태블릿',
+  '자동차','기차','비행기','배','자전거','오토바이','트럭','버스',
+  '학교','병원','은행','마트','식당','카페','서점','공원',
+  '음악','영화','게임','스포츠','독서','여행','요리','그림',
+  '사랑','행복','평화','희망','용기','지혜','성실','노력',
+  'apple','banana','cloud','dream','earth','flame','grape','hello',
+  'input','japan','knife','lemon','magic','night','ocean','peace',
+  'queen','river','smile','tiger','unity','vivid','water','xenon','yacht','zebra'];
 
-    let gameState = {
-      isPlaying: false,
-      isPaused: false,
-      score: 0,
-      level: 1,
-      lives: 5,
-      words: [],            // 현재 화면에 떠 있는 단어 객체 배열
-      lastSpawnTime: 0,     // 마지막으로 단어가 생성된 시각
-      spawnInterval: 1667,  // 단어 생성 주기 (Level 1: 0.6개/초 => 약 1.66초마다 1개)
-      wordSpeed: 0.7,       // 단어 낙하 속도 (단어 밀도가 늘어나므로 기본 낙하 속도는 적절하게 조정)
-      correctCount: 0,      // 맞춘 단어 수 (레벨업 카운트용)
-      maxCpm: 0,            // 게임 중 달성한 최대 실시간 타수 기록
-      startTime: null,      // 게임 시작 시간
-      scoreMultiplier: 1
-    };
+const HARD_WORDS = ['프로그래밍','알고리즘','데이터베이스','인공지능','머신러닝','블록체인',
+  'interface','javascript','programming','algorithm','developer','framework'];
 
-    // 실시간 정밀 타수 계산을 위한 타자 이벤트 타임라인
-    let keystrokeTimeline = [];
+let canvas, ctx, gameState, animId;
+let playerName = '';
+let rankings = [];
 
-    // Web Audio API 사운드 신시사이저
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    
-    function playBeep(type) {
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      
-      if (type === 'correct') {
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
-        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.1);
-      } else if (type === 'wrong') {
-        osc.frequency.setValueAtTime(150, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.25);
-      } else if (type === 'levelUp') {
-        const now = audioCtx.currentTime;
-        const freqs = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
-        freqs.forEach((freq, idx) => {
-          const noteOsc = audioCtx.createOscillator();
-          const noteGain = audioCtx.createGain();
-          noteOsc.connect(noteGain);
-          noteGain.connect(audioCtx.destination);
-          
-          noteOsc.frequency.setValueAtTime(freq, now + idx * 0.1);
-          noteGain.gain.setValueAtTime(0.1, now + idx * 0.1);
-          noteGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.2);
-          
-          noteOsc.start(now + idx * 0.1);
-          noteOsc.stop(now + idx * 0.1 + 0.25);
-        });
-      } else if (type === 'gameOver') {
-        osc.frequency.setValueAtTime(400, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.8);
-        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.85);
-      }
-    }
+const cfg = {
+  maxLives: 3,
+  baseSpeed: 0.6,
+  spawnInterval: 2200,
+  wordColors: ['#ff9fd8','#9fdaff','#9fffcc','#ffe09f','#d8b4fe','#fb923c'],
+};
 
-    // --- 2. 초기 기동 및 상태 로드 ---
-    window.addEventListener('DOMContentLoaded', () => {
-      fetchLeaderboard();
+function initGame() {
+  canvas = document.getElementById('game-canvas');
+  ctx = canvas.getContext('2d');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  document.getElementById('word-input').addEventListener('input', onInput);
+  document.getElementById('word-input').addEventListener('keydown', e => { if(e.key==='Enter') submitWord(); });
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('ranking-btn').addEventListener('click', showRankingScreen);
+
+  const savedName = localStorage.getItem('acidrain_name') || '';
+  if(savedName) document.getElementById('player-name-input').value = savedName;
+
+  fetchRankings();
+}
+
+function resizeCanvas() {
+  const root = document.getElementById('game-root');
+  canvas.width = root.clientWidth;
+  canvas.height = root.clientHeight;
+}
+
+function startGame() {
+  playerName = document.getElementById('player-name-input').value.trim() || '익명';
+  localStorage.setItem('acidrain_name', playerName);
+
+  gameState = {
+    lives: cfg.maxLives,
+    score: 0,
+    level: 1,
+    combo: 0,
+    maxCombo: 0,
+    blocks: [],
+    speed: cfg.baseSpeed,
+    running: true,
+    wordsDestroyed: 0,
+  };
+
+  document.getElementById('screen-overlay').style.display = 'none';
+  document.getElementById('word-input').focus();
+  updateHUD();
+  if(animId) cancelAnimationFrame(animId);
+  gameLoop(0);
+  scheduleSpawn();
+}
+
+let spawnTimer;
+function scheduleSpawn() {
+  clearTimeout(spawnTimer);
+  if(!gameState || !gameState.running) return;
+  spawnWord();
+  spawnTimer = setTimeout(scheduleSpawn, gameState.spawnInterval);
+}
+
+function spawnWord() {
+  if(!gameState || !gameState.running) return;
+  const pool = gameState.level >= 5 ? [...WORDS, ...HARD_WORDS] : WORDS;
+  const word = pool[Math.floor(Math.random() * pool.length)];
+  const cw = canvas.width;
+  const x = 30 + Math.random() * (cw - 120);
+  const color = cfg.wordColors[Math.floor(Math.random() * cfg.wordColors.length)];
+  gameState.blocks.push({ word, x, y: 52, speed: gameState.speed, color, matched: false, shakeT: 0 });
+}
+
+function gameLoop(ts) {
+  if(!gameState || !gameState.running) return;
+  update(ts);
+  draw();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function update(ts) {
+  const gs = gameState;
+  const bottom = canvas.height - 52;
+  const input = document.getElementById('word-input').value.toLowerCase();
+
+  gs.blocks.forEach(b => {
+    b.y += b.speed;
+    if(b.shakeT > 0) b.shakeT--;
+    const bw = b.word.toLowerCase();
+    b.matched = input.length > 0 && bw.startsWith(input);
+  });
+
+  const fallen = gs.blocks.filter(b => b.y >= bottom);
+  if(fallen.length > 0) {
+    fallen.forEach(() => {
+      gs.lives--;
+      gs.combo = 0;
+      updateComboDisplay();
+      flashScreen('#ff0033', 0.35);
     });
+    gs.blocks = gs.blocks.filter(b => b.y < bottom);
+    updateHUD();
+    if(gs.lives <= 0) { endGame(); return; }
+  }
 
-    // 알림 피드백 토스트 띄우기
-    function showNotice(text, color = "indigo") {
-      const notice = document.getElementById('gameNotice');
-      notice.textContent = text;
-      
-      notice.className = `absolute top-4 left-4 px-3 py-1.5 rounded-lg text-xs font-semibold border pointer-events-none transition-opacity duration-300 opacity-100`;
-      if (color === "emerald") {
-        notice.classList.add("bg-emerald-950/90", "text-emerald-300", "border-emerald-800/60");
-      } else if (color === "rose") {
-        notice.classList.add("bg-rose-950/90", "text-rose-300", "border-rose-800/60");
-      } else {
-        notice.classList.add("bg-indigo-950/90", "text-indigo-300", "border-indigo-800/60");
-      }
+  gs.level = Math.floor(gs.wordsDestroyed / 8) + 1;
+  gs.speed = cfg.baseSpeed + (gs.level - 1) * 0.15;
+  gs.spawnInterval = Math.max(900, cfg.spawnInterval - (gs.level - 1) * 150);
+  gs.blocks.forEach(b => b.speed = gs.speed + Math.random() * 0.1);
+}
 
-      setTimeout(() => {
-        notice.classList.replace("opacity-100", "opacity-0");
-      }, 2500);
+function draw() {
+  const gs = gameState;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0a0a14';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for(let i = 0; i < 60; i++) {
+    const sx = (i * 137.5 + Date.now() * 0.005) % canvas.width;
+    const sy = (i * 97.3 + Date.now() * 0.003) % (canvas.height - 100) + 52;
+    ctx.fillStyle = 'rgba(80,80,180,0.12)';
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+
+  const bottom = canvas.height - 52;
+  ctx.strokeStyle = 'rgba(255,60,80,0.3)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6,4]);
+  ctx.beginPath();
+  ctx.moveTo(0, bottom);
+  ctx.lineTo(canvas.width, bottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(255,60,80,0.5)';
+  ctx.fillText('DANGER ZONE', 8, bottom - 4);
+
+  const input = document.getElementById('word-input').value.toLowerCase();
+
+  gs.blocks.forEach(b => {
+    const bw = b.word;
+    const shake = b.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0;
+    const px = b.x + shake;
+    const py = b.y;
+    const danger = py > bottom * 0.7;
+    const fontSize = 15;
+    ctx.font = `${fontSize}px monospace`;
+    const tw = ctx.measureText(bw).width;
+    const pad = 8;
+
+    ctx.fillStyle = danger ? 'rgba(255,40,60,0.18)' : 'rgba(20,20,50,0.75)';
+    roundRect(ctx, px - pad, py - fontSize - 2, tw + pad*2, fontSize + 10, 5);
+    ctx.fill();
+
+    const borderCol = b.matched ? '#7df4c8' : (danger ? '#ff4466' : b.color + '88');
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = b.matched ? 1.5 : 0.8;
+    roundRect(ctx, px - pad, py - fontSize - 2, tw + pad*2, fontSize + 10, 5);
+    ctx.stroke();
+
+    if(b.matched && input.length > 0) {
+      ctx.fillStyle = '#7df4c8';
+      ctx.fillText(bw.slice(0, input.length), px, py + 4);
+      ctx.fillStyle = danger ? '#ffaaaa' : b.color;
+      ctx.fillText(bw.slice(input.length), px + ctx.measureText(bw.slice(0, input.length)).width, py + 4);
+    } else {
+      ctx.fillStyle = danger ? '#ffaaaa' : b.color;
+      ctx.fillText(bw, px, py + 4);
     }
 
-    // --- 3. 게임 핵심 엔진 및 컨트롤 로직 ---
-    function startGame() {
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-
-      gameState.isPlaying = true;
-      gameState.isPaused = false;
-      gameState.score = 0;
-      gameState.level = 1;
-      gameState.lives = 5;
-      gameState.words = [];
-      gameState.lastSpawnTime = Date.now() - 1000; // 바로 첫 단어 스폰을 유도
-      gameState.wordSpeed = 0.7; // 부드럽고 타자치기 편한 기본 낙하 속도
-      gameState.correctCount = 0;
-      gameState.maxCpm = 0;
-      gameState.startTime = Date.now();
-      keystrokeTimeline = []; // 타수 타임라인 완전 리셋
-
-      // 레벨 1의 스폰 빈도 설정 (초당 0.6개)
-      calculateSpawnInterval();
-
-      document.getElementById('startScreen').classList.add('hidden');
-      document.getElementById('pauseScreen').classList.add('hidden');
-      document.getElementById('scoreDisplay').textContent = '0';
-      document.getElementById('levelDisplay').textContent = '1';
-      document.getElementById('wpmDisplay').textContent = '0';
-      updateLivesUI();
-
-      const input = document.getElementById('typingInput');
-      input.disabled = false;
-      input.placeholder = "내려오는 단어를 입력하고 Enter를 누르세요!";
-      input.focus();
-      input.value = "";
-      input.classList.add('pulse-glow');
-
-      document.getElementById('pauseBtn').disabled = false;
-
-      const wordElements = document.querySelectorAll('.game-word-node');
-      wordElements.forEach(el => el.remove());
-
-      requestAnimationFrame(gameLoop);
-      showNotice("산성비 타자 모드 시작! 리드미컬하게 시작합니다.", "indigo");
+    if(danger) {
+      const prog = (py - bottom * 0.7) / (bottom * 0.3);
+      ctx.fillStyle = `rgba(255,40,60,${prog * 0.15})`;
+      ctx.fillRect(px - pad, py - fontSize - 2, tw + pad*2, fontSize + 10);
     }
+  });
+}
 
-    // 레벨에 맞는 1초당 단어 스폰 빈도(속도) 정적 세팅
-    function calculateSpawnInterval() {
-      // 레벨 1 = 초당 0.6개
-      // 레벨 올라갈수록 1초당 단어 개수를 +0.5개씩 정밀 증량
-      const wordsPerSecond = 0.6 + (gameState.level - 1) * 0.5;
-      gameState.spawnInterval = 1000 / wordsPerSecond; // ms 단위 간격 계산
-    }
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
 
-    function togglePause() {
-      if (!gameState.isPlaying) return;
-      
-      gameState.isPaused = !gameState.isPaused;
-      const pauseScreen = document.getElementById('pauseScreen');
-      const input = document.getElementById('typingInput');
+function onInput() {
+  const input = document.getElementById('word-input').value.toLowerCase();
+  const el = document.getElementById('word-input');
+  if(!gameState) return;
+  const match = gameState.blocks.some(b => b.word.toLowerCase().startsWith(input));
+  el.className = input.length === 0 ? '' : (match ? 'correct' : 'wrong');
+}
 
-      if (gameState.isPaused) {
-        pauseScreen.classList.remove('hidden');
-        input.disabled = true;
-        input.classList.remove('pulse-glow');
-      } else {
-        pauseScreen.classList.add('hidden');
-        input.disabled = false;
-        input.focus();
-        input.classList.add('pulse-glow');
-        gameState.lastSpawnTime = Date.now();
-        requestAnimationFrame(gameLoop);
-      }
-    }
+function submitWord() {
+  if(!gameState || !gameState.running) return;
+  const el = document.getElementById('word-input');
+  const input = el.value.trim().toLowerCase();
+  if(!input) return;
 
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        togglePause();
-      }
+  const idx = gameState.blocks.findIndex(b => b.word.toLowerCase() === input);
+  if(idx !== -1) {
+    const b = gameState.blocks[idx];
+    gameState.blocks.splice(idx, 1);
+    gameState.combo++;
+    gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
+    gameState.wordsDestroyed++;
+
+    const baseScore = b.word.length * 10;
+    const comboBonus = Math.floor(gameState.combo * 1.5);
+    const levelBonus = gameState.level;
+    const pts = (baseScore + comboBonus) * levelBonus;
+    gameState.score += pts;
+
+    showScorePopup(b.x, b.y, '+' + pts);
+    updateComboDisplay();
+    updateHUD();
+    el.value = '';
+    el.className = '';
+    flashScreen('#7df4c8', 0.12);
+  } else {
+    gameState.combo = 0;
+    updateComboDisplay();
+    el.className = 'wrong';
+    setTimeout(() => { el.className = ''; }, 300);
+  }
+}
+
+function updateHUD() {
+  if(!gameState) return;
+  const hearts = '♥'.repeat(gameState.lives) + '♡'.repeat(Math.max(0, cfg.maxLives - gameState.lives));
+  document.getElementById('lives-display').textContent = hearts;
+  document.getElementById('score-display').textContent = gameState.score.toLocaleString();
+  document.getElementById('level-display').textContent = gameState.level;
+  document.getElementById('speed-display').textContent = gameState.speed.toFixed(1) + 'x';
+}
+
+function updateComboDisplay() {
+  const el = document.getElementById('combo-display');
+  const num = document.getElementById('combo-num');
+  if(gameState && gameState.combo >= 2) {
+    num.textContent = gameState.combo;
+    el.style.opacity = '1';
+  } else {
+    el.style.opacity = '0';
+  }
+}
+
+function showScorePopup(x, y, text) {
+  const div = document.createElement('div');
+  div.className = 'score-popup';
+  div.style.left = x + 'px';
+  div.style.top = (y - 20) + 'px';
+  div.textContent = text;
+  document.getElementById('game-root').appendChild(div);
+  setTimeout(() => div.remove(), 900);
+}
+
+function flashScreen(color, alpha) {
+  const el = document.getElementById('flash-overlay');
+  el.style.background = color;
+  el.style.opacity = alpha;
+  setTimeout(() => { el.style.opacity = 0; }, 120);
+}
+
+async function endGame() {
+  gameState.running = false;
+  clearTimeout(spawnTimer);
+  cancelAnimationFrame(animId);
+  await saveScore(playerName, gameState.score, gameState.level, gameState.maxCombo);
+  await fetchRankings();
+  showGameOver();
+}
+
+function showGameOver() {
+  const ov = document.getElementById('screen-overlay');
+  ov.innerHTML = '';
+  ov.style.display = 'flex';
+
+  const title = document.createElement('div');
+  title.className = 'screen-title';
+  title.style.color = '#ff6b9d';
+  title.textContent = '⚡ GAME OVER';
+  ov.appendChild(title);
+
+  const stats = document.createElement('div');
+  stats.style.cssText = 'background:#12122a;border:1px solid #2a2a4a;border-radius:10px;padding:14px 24px;text-align:center;';
+  stats.innerHTML = `
+    <div style="color:#7df4c8;font-size:22px;font-weight:500;margin-bottom:6px">${gameState.score.toLocaleString()} pt</div>
+    <div style="color:#5a5a8a;font-size:12px;">레벨 ${gameState.level} · 최대 콤보 ${gameState.maxCombo}x · ${gameState.wordsDestroyed}단어 처치</div>
+  `;
+  ov.appendChild(stats);
+
+  const rankDiv = document.createElement('div');
+  rankDiv.style.cssText = 'width:300px;';
+  renderRankingList(rankDiv);
+  ov.appendChild(rankDiv);
+
+  const btns = document.createElement('div');
+  btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+  const retry = document.createElement('button');
+  retry.className = 'btn-primary';
+  retry.textContent = '다시 시작';
+  retry.onclick = () => { ov.style.display = 'none'; startGame(); };
+  const home = document.createElement('button');
+  home.className = 'btn-secondary';
+  home.textContent = '처음으로';
+  home.onclick = showMainScreen;
+  btns.appendChild(retry);
+  btns.appendChild(home);
+  ov.appendChild(btns);
+}
+
+function showMainScreen() {
+  const ov = document.getElementById('screen-overlay');
+  ov.innerHTML = `
+    <div class="screen-title">🌧 산성비 타자게임</div>
+    <div class="screen-sub">떨어지는 단어를 타이핑해서 막아라!</div>
+    <div id="name-input-wrap">
+      <div style="font-size:12px;color:#7a7aaa;">닉네임 입력</div>
+      <input type="text" id="player-name-input" placeholder="닉네임" maxlength="12" style="background:#14142a;border:1px solid #3a3a6a;border-radius:6px;color:#e8e8ff;font-family:var(--font-mono);font-size:16px;padding:8px 14px;outline:none;text-align:center;width:220px;">
+    </div>
+    <div style="display:flex;gap:10px;margin-top:4px;">
+      <button class="btn-primary" id="start-btn">게임 시작</button>
+      <button class="btn-secondary" id="ranking-btn">랭킹 보기</button>
+    </div>
+  `;
+  ov.style.display = 'flex';
+  const savedName = localStorage.getItem('acidrain_name') || '';
+  if(savedName) document.getElementById('player-name-input').value = savedName;
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('ranking-btn').addEventListener('click', showRankingScreen);
+}
+
+function showRankingScreen() {
+  const ov = document.getElementById('screen-overlay');
+  ov.innerHTML = '';
+  ov.style.display = 'flex';
+
+  const title = document.createElement('div');
+  title.className = 'screen-title';
+  title.textContent = '🏆 랭킹';
+  ov.appendChild(title);
+
+  const loading = document.createElement('div');
+  loading.style.cssText = 'color:#7a7aaa;font-size:13px;';
+  loading.textContent = '랭킹 불러오는 중...';
+  ov.appendChild(loading);
+
+  fetchRankings().then(() => {
+    loading.remove();
+    const rankDiv = document.createElement('div');
+    rankDiv.style.cssText = 'width:300px;';
+    renderRankingList(rankDiv);
+    ov.insertBefore(rankDiv, ov.children[1]);
+  });
+
+  const backBtn = document.createElement('button');
+  backBtn.className = 'btn-secondary';
+  backBtn.textContent = '← 돌아가기';
+  backBtn.onclick = showMainScreen;
+  ov.appendChild(backBtn);
+}
+
+function renderRankingList(container) {
+  if(rankings.length === 0) {
+    container.innerHTML = '<div style="color:#5a5a8a;font-size:13px;text-align:center;padding:20px;">기록이 없습니다</div>';
+    return;
+  }
+  const panel = document.createElement('div');
+  panel.className = 'ranking-panel';
+  rankings.slice(0, 10).forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'rank-row';
+    const cls = i===0?'top1':i===1?'top2':i===2?'top3':'';
+    const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':'';
+    row.innerHTML = `
+      <span class="rank-num ${cls}">${medal || (i+1)}</span>
+      <span class="rank-name">${r.name || '익명'}</span>
+      <span class="rank-score">${Number(r.score).toLocaleString()}</span>
+      <span class="rank-level">Lv.${r.level||1}</span>
+    `;
+    panel.appendChild(row);
+  });
+  container.appendChild(panel);
+}
+
+async function fetchRankings() {
+  try {
+    const res = await fetch(SHEETS_URL + '?action=getRankings', { mode: 'cors' });
+    const data = await res.json();
+    if(data && data.rankings) rankings = data.rankings;
+  } catch(e) {
+    console.log('랭킹 불러오기 실패:', e);
+  }
+}
+
+async function saveScore(name, score, level, maxCombo) {
+  try {
+    await fetch(SHEETS_URL, {
+      method: 'POST',
+      mode: 'cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'saveScore', name, score, level, maxCombo, date: new Date().toISOString() })
     });
+  } catch(e) {
+    console.log('점수 저장 실패:', e);
+  }
+}
 
-    const typingInput = document.getElementById('typingInput');
-    typingInput.addEventListener('keydown', (e) => {
-      // 보조키 입력은 타수 카운트에서 엄격히 제외
-      const ignoreKeys = ['Enter', 'Escape', 'Shift', 'Control', 'Alt', 'Meta', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'CapsLock'];
-      
-      if (e.key === 'Enter') {
-        const value = typingInput.value.trim();
-        if (value === '') return;
-
-        processWordSubmission(value);
-        typingInput.value = '';
-      } else if (!ignoreKeys.includes(e.key)) {
-        // 실시간 타수 측정 타임라인에 타자 키 입력 시각(ms) 추가
-        keystrokeTimeline.push(Date.now());
-      }
-    });
-
-    function processWordSubmission(typedText) {
-      let matchedIdx = -1;
-      
-      // 화면에 떠있는 동일 단어 중 가장 아래로 내려온 것을 골라 제거
-      for (let i = 0; i < gameState.words.length; i++) {
-        if (gameState.words[i].text === typedText) {
-          if (matchedIdx === -1 || gameState.words[i].y > gameState.words[matchedIdx].y) {
-            matchedIdx = i;
-          }
-        }
-      }
-
-      if (matchedIdx !== -1) {
-        const word = gameState.words[matchedIdx];
-        createExplosion(word.x + 40, word.y + 15, word.text);
-
-        const el = document.getElementById(word.id);
-        if (el) el.remove();
-
-        gameState.words.splice(matchedIdx, 1);
-        gameState.correctCount++;
-        
-        // 점수 책정
-        const wordPoints = Math.round(word.text.length * 15 * gameState.level);
-        gameState.score += wordPoints;
-        
-        document.getElementById('scoreDisplay').textContent = gameState.score;
-        playBeep('correct');
-
-        // 단어를 10개 클리어할 때마다 레벨업 트리거
-        if (gameState.correctCount % 10 === 0) {
-          levelUp();
-        }
-
-      } else {
-        playBeep('wrong');
-      }
-
-      updateWpm();
-    }
-
-    function levelUp() {
-      gameState.level++;
-      
-      // 낙하 속도는 게임이 불합리해지지 않게 아주 미세하게만 조절 (+0.06씩만 상향)
-      gameState.wordSpeed += 0.06;
-      
-      // 핵심 난이도 조절: 초당 단어 공급률 0.5개씩 완벽 확대 설계 적용
-      calculateSpawnInterval();
-      
-      document.getElementById('levelDisplay').textContent = gameState.level;
-      
-      playBeep('levelUp');
-      showNotice(`Level Up! 단계가 ${gameState.level}(으)로 상승했습니다! (초당 단어 +0.5개)`, "emerald");
-    }
-
-    // [중요 업그레이드]: 최근 4초간 입력 템포를 기반으로 하는 리얼타임 한글 타수(CPM) 계산기
-    function updateWpm() {
-      const now = Date.now();
-      
-      // 4초(4000ms) 이전의 타이핑 이벤트 기록은 만료 제거
-      keystrokeTimeline = keystrokeTimeline.filter(time => now - time < 4000);
-
-      if (keystrokeTimeline.length === 0) {
-        document.getElementById('wpmDisplay').textContent = '0';
-        return;
-      }
-
-      // 한글은 한 글자 조합 시 보통 평균 2.5~3타가 소모되므로, 
-      // 리얼타임 분당 타수(Strokes Per Minute) 공식: (4초간 누적 스트로크 / 4) * 60초 = 누적 스트로크 * 15
-      // 한글 오차 보정을 감안하여 계수 1.15배 배율로 세팅하여 체감 성능 매칭
-      const calculatedCpm = Math.round((keystrokeTimeline.length / 4) * 60 * 1.15);
-      
-      // 최댓값 한계치 클램핑
-      const displayCpm = Math.min(1200, Math.max(0, calculatedCpm));
-      document.getElementById('wpmDisplay').textContent = displayCpm;
-
-      // 최고 타수 기록 트래킹
-      if (displayCpm > gameState.maxCpm) {
-        gameState.maxCpm = displayCpm;
-      }
-    }
-
-    function updateLivesUI() {
-      const container = document.getElementById('lifeDisplay');
-      container.innerHTML = '❤️'.repeat(gameState.lives) + '🖤'.repeat(5 - gameState.lives);
-    }
-
-    // --- 4. 폭발 파티클 시각 효과 ---
-    function createExplosion(x, y, text) {
-      const gameArea = document.getElementById('gameArea');
-      const colors = ['#34d399', '#60a5fa', '#a78bfa', '#f472b6', '#fbbf24'];
-      
-      for (let i = 0; i < 12; i++) {
-        const particle = document.createElement('div');
-        particle.className = 'particle';
-        
-        const size = Math.random() * 8 + 4;
-        const color = colors[Math.floor(Math.random() * colors.length)];
-        
-        const angle = Math.random() * Math.PI * 2;
-        const distance = Math.random() * 80 + 30;
-        const tx = Math.cos(angle) * distance + 'px';
-        const ty = Math.sin(angle) * distance + 'px';
-        
-        particle.style.width = size + 'px';
-        particle.style.height = size + 'px';
-        particle.style.backgroundColor = color;
-        particle.style.left = x + 'px';
-        particle.style.top = y + 'px';
-        particle.style.setProperty('--tx', tx);
-        particle.style.setProperty('--ty', ty);
-        
-        gameArea.appendChild(particle);
-        setTimeout(() => particle.remove(), 600);
-      }
-    }
-
-    // --- 5. 게임 메인 프레임 루프 ---
-    function gameLoop(timestamp) {
-      if (!gameState.isPlaying || gameState.isPaused) return;
-
-      const now = Date.now();
-      const gameArea = document.getElementById('gameArea');
-      const areaHeight = gameArea.clientHeight;
-      const areaWidth = gameArea.clientWidth;
-
-      // 레벨 스폰 레이트 규격 인터벌에 맞춰 단어를 일정한 간격으로 '하나씩' 드랍 스폰
-      if (now - gameState.lastSpawnTime > gameState.spawnInterval) {
-        spawnSingleWord(areaWidth);
-        gameState.lastSpawnTime = now;
-      }
-
-      // 화면 상의 모든 단어 하강
-      for (let i = gameState.words.length - 1; i >= 0; i--) {
-        const word = gameState.words[i];
-        word.y += gameState.wordSpeed;
-        
-        const el = document.getElementById(word.id);
-        if (el) {
-          el.style.top = word.y + 'px';
-        }
-
-        // 바닥 충돌선 도달 처리
-        if (word.y >= areaHeight - 40) {
-          gameState.lives--;
-          updateLivesUI();
-          playBeep('wrong');
-
-          if (el) el.remove();
-          gameState.words.splice(i, 1);
-
-          if (gameState.lives <= 0) {
-            endGame();
-            return;
-          }
-        }
-      }
-
-      // 타자 입력을 멈췄을 때 실시간으로 타수 차트가 하락하도록 프레임 동기화
-      updateWpm();
-      requestAnimationFrame(gameLoop);
-    }
-
-    // 겹치지 않고 정렬된 단어 1개를 일정한 횡적 오차 안에서 안정되게 생산
-    function spawnSingleWord(areaWidth) {
-      const gameArea = document.getElementById('gameArea');
-      const randomText = KOREAN_WORDS[Math.floor(Math.random() * KOREAN_WORDS.length)];
-      
-      const wordId = 'word_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-      const minX = 40;
-      const maxX = areaWidth - 140; 
-      const minSpacing = 110; 
-
-      let targetX = 0;
-      let attempts = 0;
-
-      // 현재 화면 가장 위쪽(Y < 120)에 있어서 겹칠 위험성이 있는 단어의 X축 추출
-      const closeTopWordsXs = gameState.words
-        .filter(w => w.y < 120)
-        .map(w => w.x);
-
-      do {
-        targetX = Math.floor(Math.random() * (maxX - minX)) + minX;
-        attempts++;
-      } while (
-        closeTopWordsXs.some(existingX => Math.abs(existingX - targetX) < minSpacing) && 
-        attempts < 15
-      );
-
-      const wordObj = {
-        id: wordId,
-        text: randomText,
-        x: targetX,
-        y: -20
-      };
-
-      gameState.words.push(wordObj);
-
-      const el = document.createElement('div');
-      el.id = wordId;
-      el.className = 'game-word-node absolute px-3 py-1.5 rounded-lg text-sm md:text-base font-bold bg-slate-900/95 border border-slate-700/70 shadow-md text-slate-100 pointer-events-none transition-transform z-10 whitespace-nowrap';
-      el.style.left = targetX + 'px';
-      el.style.top = '-20px';
-      el.textContent = randomText;
-
-      if (randomText.length >= 5) {
-        el.classList.add('border-purple-500/80', 'text-purple-300');
-      }
-
-      gameArea.appendChild(el);
-    }
-
-    // --- 6. 게임 종료 및 리더보드 연동 ---
-    function endGame() {
-      gameState.isPlaying = false;
-      playBeep('gameOver');
-
-      const input = document.getElementById('typingInput');
-      input.disabled = true;
-      input.classList.remove('pulse-glow');
-      input.value = "";
-      input.placeholder = "게임이 종료되었습니다.";
-
-      document.getElementById('pauseBtn').disabled = true;
-      document.getElementById('finalScore').textContent = gameState.score + '점';
-      
-      // 최종 타수 전송은 사용자가 달성했던 "최고 순간 타수"를 기록으로 저장
-      document.getElementById('finalWpm').textContent = (gameState.maxCpm || 0) + ' 타';
-
-      document.getElementById('gameOverModal').classList.remove('hidden');
-    }
-
-    function closeGameOverModal() {
-      document.getElementById('gameOverModal').classList.add('hidden');
-      document.getElementById('startScreen').classList.remove('hidden');
-    }
-
-    // 구글 스프레드시트 랭킹 데이터 전송 (POST)
-    async function submitScore() {
-      const nameInput = document.getElementById('playerNameInput');
-      const name = nameInput.value.trim() || "익명 타자";
-      const score = gameState.score;
-      const wpmText = document.getElementById('finalWpm').textContent;
-      const wpm = parseInt(wpmText) || 0;
-
-      const errorDiv = document.getElementById('submitError');
-      const btn = document.getElementById('submitScoreBtn');
-      const spinner = document.getElementById('submitSpinner');
-
-      errorDiv.classList.add('hidden');
-      btn.disabled = true;
-      spinner.classList.remove('hidden');
-
-      try {
-        const payload = {
-          name: name,
-          score: score,
-          wpm: wpm
-        };
-
-        await fetch(API_URL, {
-          method: 'POST',
-          mode: 'no-cors', 
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-          },
-          body: JSON.stringify(payload)
-        });
-
-        showNotice("성공적으로 점수가 전송되었습니다!", "emerald");
-        nameInput.value = "";
-        
-        setTimeout(() => {
-          fetchLeaderboard();
-          closeGameOverModal();
-        }, 1200);
-
-      } catch (err) {
-        console.error("점수 전송 실패:", err);
-        errorDiv.textContent = "전송 실패: " + err.message;
-        errorDiv.classList.remove('hidden');
-      } finally {
-        btn.disabled = false;
-        spinner.classList.add('hidden');
-      }
-    }
-
-    // 구글 스프레드시트 랭킹 목록 호출 (GET)
-    async function fetchLeaderboard() {
-      const container = document.getElementById('leaderboardContainer');
-      const refreshIcon = document.getElementById('refreshIcon');
-
-      refreshIcon.classList.add('animate-spin');
-
-      try {
-        const response = await fetch(API_URL);
-        const result = await response.json();
-
-        if (result.status === "success") {
-          const list = result.data;
-          
-          if (list.length === 0) {
-            container.innerHTML = `
-              <div class="text-center py-12 text-slate-500 text-xs">
-                아직 등록된 기록이 없습니다.<br>첫 번째 랭커가 되어보세요!
-              </div>
-            `;
-          } else {
-            container.innerHTML = list.map((item, idx) => {
-              let medal = "🥈";
-              let badgeColor = "bg-slate-800 text-slate-300";
-              
-              if (idx === 0) {
-                medal = "🥇";
-                badgeColor = "bg-amber-500/10 text-amber-400 border border-amber-500/30";
-              } else if (idx === 1) {
-                medal = "🥈";
-                badgeColor = "bg-slate-300/10 text-slate-300 border border-slate-300/20";
-              } else if (idx === 2) {
-                medal = "🥉";
-                badgeColor = "bg-amber-700/20 text-amber-600 border border-amber-700/20";
-              } else {
-                medal = `<span class="text-slate-500 font-semibold text-xs">${idx + 1}</span>`;
-                badgeColor = "bg-slate-900 border border-slate-800 text-slate-400";
-              }
-
-              return `
-                <div class="flex items-center justify-between p-3 rounded-xl transition-all hover:bg-slate-900/60 ${idx < 3 ? 'bg-slate-900/40' : 'bg-slate-950/20'}">
-                  <div class="flex items-center gap-3">
-                    <div class="w-7 h-7 flex items-center justify-center rounded-lg ${badgeColor}">
-                      ${medal}
-                    </div>
-                    <div>
-                      <h4 class="font-bold text-sm text-slate-200">${escapeHtml(item.name)}</h4>
-                      <p class="text-[10px] text-slate-500">${item.date || "기록 없음"}</p>
-                    </div>
-                  </div>
-                  <div class="text-right">
-                    <span class="text-sm font-black text-emerald-400 block">${item.score.toLocaleString()}점</span>
-                    <span class="text-[10px] text-purple-400 font-medium">${item.wpm} 타</span>
-                  </div>
-                </div>
-              `;
-            }).join('');
-          }
-        } else {
-          throw new Error(result.message);
-        }
-
-      } catch (err) {
-        console.error("랭킹 가져오기 실패:", err);
-        container.innerHTML = `
-          <div class="text-center py-10 text-slate-500 text-xs">
-            <span class="text-rose-400 block mb-1">연동 에러 발생</span>
-            <p class="text-[10px] text-slate-600 px-2 leading-relaxed">
-              구글 시트 연동 주소를 확인하시거나,<br>배포 권한 설정을 다시 한번 검토해 주세요.
-            </p>
-          </div>
-        `;
-      } finally {
-        refreshIcon.classList.remove('animate-spin');
-      }
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-    }
-  </script>
-</body>
-</html>
+window.addEventListener('load', initGame);
+</script>
